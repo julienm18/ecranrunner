@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ÉCRAN RUNNER</title>
+<style>
+:root{--vh:100vh;--res:130px}@supports (height:100dvh){:root{--vh:100dvh}}
+:root{--ar:1.778}
+@media (pointer:coarse){:root{--res:215px}}
+html,body{margin:0;height:100%}
+body{background:#1e1e2e;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;display:flex;align-items:center;justify-content:center}
+#dr-wrap{--gw:min(calc(100vw - 14px),calc((var(--vh) - var(--res))*var(--ar)),820px);display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px;box-sizing:border-box}
+#dr-game{position:relative;width:var(--gw);aspect-ratio:480/270;container-type:inline-size;background:#11111b;box-shadow:0 0 0 3px #6c7086;border-radius:8px;overflow:hidden;line-height:0;outline:none;touch-action:manipulation}
+#dr-cv{width:100%;height:100%;display:block;cursor:pointer}
+#dr-ov{position:absolute;inset:0;background:#11111bf2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2cqw;line-height:1.3;overflow:auto;font-size:12px;font-size:clamp(9px,2.8cqw,16px)}
+#dr-ov h2{margin:.2em 0;color:#f9e2af;font-size:1.7em}
+#dr-ov p{margin:.25em 0;max-width:92%}
+.dr-b{cursor:pointer;margin:.3em;padding:.6em 1.2em;border:0;border-radius:8px;background:#89b4fa;color:#11111b;font-weight:700;font-size:1.05em}
+.dr-b.r{background:#f38ba8}
+.dr-bd{display:inline-block;margin:2px;padding:3px 8px;border-radius:99px;border:2px solid #a6e3a1;font-size:.85em;font-weight:700}
+.dr-bd.no{border-color:#45475a;opacity:.45}
+#dr-side{width:var(--gw);display:flex;flex-direction:column;gap:8px}
+#dr-hud{background:#181825;padding:8px 12px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+#dr-msg{color:#f9e2af;flex:1;min-height:38px;display:flex;align-items:center;line-height:1.25}
+#dr-st{background:#313244;padding:4px 10px;border-radius:4px;white-space:nowrap;font-weight:700;font-size:13px}
+#dr-mu{border:0;background:#313244;color:#fff;border-radius:6px;padding:6px 8px;cursor:pointer}
+#dr-pad{display:none;gap:10px;justify-content:center}
+#dr-pad button{flex:1;max-width:200px;height:60px;border:0;border-radius:10px;background:#313244;color:#fff;font-size:20px;touch-action:manipulation}
+@media (pointer:coarse){#dr-pad{display:flex}}
+@media (orientation:landscape) and (max-height:700px){#dr-wrap{--gw:min(calc(100vw - 240px),calc((var(--vh) - 16px)*var(--ar)));flex-direction:row;gap:12px}#dr-side{width:210px}#dr-hud{flex-direction:column;align-items:stretch}#dr-pad{flex-direction:column}#dr-pad button{max-width:none;height:50px}}
+</style>
+</head>
+<body>
+<div id="dr-wrap">
+  <div id="dr-game" tabindex="0"><canvas id="dr-cv" width="480" height="270"></canvas><div id="dr-ov"></div></div>
+  <div id="dr-side"><div id="dr-hud"><div id="dr-msg">Espace ou ↑ pour sauter, ↓ pour te baisser.</div><div id="dr-st">0 pts</div><button id="dr-mu" aria-label="Son">🔊</button></div>
+  <div id="dr-pad"><button id="dr-j">⬆ SAUTER</button><button id="dr-d">⬇ BAISSER</button></div></div>
+</div>
+<script>
+(function(){
+var W=480,H=270,GY=222,RX=72,DUR=60,CODE="5072",$=function(i){return document.getElementById(i)};
+var GOOD=[["🏃","Bouger régulièrement améliore l’humeur et le sommeil."],["📖","Lire quelques minutes avant de dormir aide à se détendre."],["💧","Boire de l’eau et faire une pause aide à rester concentré."],["🌳","Sortir prendre l’air et la lumière du jour fait du bien."],["😴","Bien dormir aide à mieux se concentrer le lendemain."],["🤝","Un moment en vrai avec un ami, ça recharge."]];
+var BAD=[["💡","Lumière bleue : les écrans le soir peuvent retarder l’endormissement.",34,34,0],["♾️","Scroll infini : conçu pour te retenir, fixe-toi une limite de temps.",52,30,0],["🔔","Notifications : elles captent ton attention, coupe-les pendant les devoirs.",34,34,1],["🥱","Fatigue : trop d’écran fait baisser la concentration.",30,48,0]];
+var cv=$("dr-cv"),ctx=cv.getContext("2d");
+var st="menu",hard=false,score=0,sc10=0,lives=3,fat=0,el=0,t=0,scroll=0,streak=0,maxM=1,hits=0,cnt={},O=[],Bn=[],pops=[],inv=0,nextO=0,nextB=0,duck=false,Rn={y:0,vy:0},mu=false,AC,last=0,fatMsg=false,scr=[],stars=[];
+var SW=1;
+function gen(){stars=[];scr=[];for(var i=0;i<40;i++)stars.push([Math.random()*W,Math.random()*120,Math.random()*1.4+.4]);
+for(var x=0,k=0;x<W+200;k++){var w=34+(k*29%40),h=40+(k*47%70);scr.push([x,w,h]);x+=w+22+(k*13%30)}SW=scr[scr.length-1][0]+scr[scr.length-1][1]+30}
+function fit(){var por=innerWidth/innerHeight<1,nw=por?400:480,nh=por?440:270,ng=nh-48;
+  if(nw!=W||nh!=H||!scr.length){var d=ng-GY;W=nw;H=nh;GY=ng;cv.width=W;cv.height=H;O.forEach(function(o){o.top+=d});Bn.forEach(function(b){b.cy+=d});gen()}
+  $("dr-game").style.aspectRatio=W+"/"+H;document.documentElement.style.setProperty("--ar",W/H)}
+
+function bp(f,d,ty){if(mu)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();var o=AC.createOscillator(),g=AC.createGain();o.type=ty||"square";o.frequency.value=f;g.gain.value=.04;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function setMsg(t,c){var m=$("dr-msg");m.textContent=t;m.style.color=c=="g"?"#a6e3a1":c=="b"?"#f38ba8":"#f9e2af"}
+function hudUp(){$("dr-st").innerHTML=(score<0?'<span style="color:#f38ba8">'+score+'</span>':score)+" pts · "+"❤️".repeat(Math.max(0,lives))+" · ⏱ "+Math.max(0,Math.ceil(DUR-el))+"s"}
+function pop(x,y,tx,c){pops.push({x:x,y:y,t:tx,c:c,l:1})}
+function mult(){return Math.min(3,1+Math.floor(streak/3))}
+function spd(){return(hard?290:250)+el*3.2}
+function spawnO(){var a=BAD[Math.floor(Math.random()*BAD.length)];if(Math.random()<.7&&a[4])a=BAD[0];
+  O.push({x:W+20,w:a[2],h:a[3],air:a[4],e:a[0],m:a[1],top:a[4]?GY-68:GY-a[3],hit:false})}
+function spawnB(){var a=GOOD[Math.floor(Math.random()*GOOD.length)],x=W+40;
+  for(var i=0;i<O.length;i++)if(Math.abs(O[i].x-x)<80)x+=110;
+  Bn.push({x:x,cy:Math.random()<.5?GY-24:GY-98,e:a[0],m:a[1],got:false,ph:Math.random()*6})}
+function init(h){fit();hard=h;score=0;sc10=0;lives=3;fat=0;el=0;streak=0;maxM=1;hits=0;cnt={};O=[];Bn=[];pops=[];inv=0;duck=false;Rn={y:0,vy:0};nextO=320;nextB=1;fatMsg=false;scroll=0;
+  st="ready";setMsg("Appuie sur Espace (ou touche l’écran) pour partir ! ↓ pour te baisser.","");hudUp();$("dr-ov").style.display="none";$("dr-game").focus()}
+function jump(){if(st=="ready")st="play";if(st!="play")return;if(Rn.y<=0){Rn.vy=800-fat*1.2;Rn.y=.01;bp(440,.08)}}
+function hitObs(o){o.hit=true;lives--;score-=40;fat=Math.min(100,fat+25);streak=0;hits++;inv=1.2;bp(110,.4,"sawtooth");
+  pop(RX,GY-Rn.y-60,"−40","#f38ba8");setMsg("⚠️ "+o.e+" "+o.m+" (−40)","b");hudUp();if(lives<=0)end(false)}
+function getB(b){b.got=true;streak++;var m=mult();if(m>maxM)maxM=m;var p=50*m;score+=p;fat=b.e=="🌳"?0:Math.max(0,fat-20);cnt[b.e]=(cnt[b.e]||0)+1;
+  pop(b.x,b.cy-18,"+"+p+(m>1?" ×"+m:""),"#a6e3a1");setMsg("✅ "+b.e+" "+b.m+(b.e=="🌳"?" Fatigue remise à zéro !":""),"g");bp(700,.1);bp(990,.14);hudUp()}
+function ov(a,b,c,d,e,f,g,h2){return a<d&&c>b2(b)&&false}
+function update(dt){t+=dt;
+  for(var i=pops.length-1;i>=0;i--){pops[i].l-=dt;pops[i].y-=22*dt;if(pops[i].l<=0)pops.splice(i,1)}
+  if(st=="ready")return;
+  el+=dt;if(el>=DUR){end(true);return}
+  var v=spd();scroll+=v*dt;if(inv>0)inv-=dt;
+  sc10+=dt*10;var ad=Math.floor(sc10);if(ad>0){score+=ad;sc10-=ad;hudUp()}
+  var g=2400+fat*6;if(Rn.y>0||Rn.vy>0){Rn.vy-=(g+(duck?2200:0))*dt;Rn.y+=Rn.vy*dt;if(Rn.y<=0){Rn.y=0;Rn.vy=0}}
+  if(fat>=60&&!fatMsg){fatMsg=true;setMsg("😵 Fatigue élevée : tes sauts faiblissent. Attrape un bonus (🌳 remet tout à zéro) !","b")}
+  if(fat<60)fatMsg=false;
+  nextO-=v*dt;if(nextO<=0){spawnO();nextO=v*(.95+Math.random()*.75)+90}
+  nextB-=dt;if(nextB<=0){spawnB();nextB=1+Math.random()*1.2}
+  var hh=(duck&&Rn.y<=0)?24:44,bx1=RX+5,bx2=RX+23,bt=GY-Rn.y-hh+3,bb=GY-Rn.y;
+  for(var i=O.length-1;i>=0;i--){var o=O[i];o.x-=v*dt;if(o.x<-70){O.splice(i,1);continue}
+    if(inv<=0&&!o.hit&&bx2>o.x+3&&bx1<o.x+o.w-3&&bb>o.top+3&&bt<o.top+o.h){hitObs(o);if(st!="play")return}}
+  for(var i=Bn.length-1;i>=0;i--){var b=Bn[i];b.x-=v*dt;if(b.x<-40){Bn.splice(i,1);continue}
+    if(!b.got&&bx2>b.x-12&&bx1<b.x+12&&bb>b.cy-12&&bt<b.cy+12)getB(b)}}
+function end(win){st="over";var b=0;if(win){b=Math.max(0,lives)*50;score+=b;bp(523,.15);bp(659,.15);bp(784,.3)}
+  hudUp();var rk=score<0?"En danger":score<500?"Apprenti":score<900?"Éclaireur":"Gardien de l’équilibre numérique",o=$("dr-ov");o.style.display="flex";
+  var bd=[["🎯 Sans-faute",hits==0&&win],["🏃 Sportif",(cnt["🏃"]||0)>=3],["📖 Lecteur",(cnt["📖"]||0)>=3],["🔥 Combo ×3",maxM>=3],["😌 Zen",fat<30&&win]];
+  o.innerHTML='<h2>'+(win?"🏆 Chrono terminé : bravo !":"💥 Partie terminée")+'</h2><p style="font-size:30px;font-weight:700;color:'+(score<0?"#f38ba8":"#a6e3a1")+'">'+score+' pts</p><p>Rang : <b>'+rk+'</b>'+(win?'<br>Bonus vies : +'+b+' pts':'<br>Temps tenu : '+Math.floor(el)+'/'+DUR+' s')+'</p><div>'+bd.map(function(x){return'<span class="dr-bd '+(x[1]?"":"no")+'">'+x[0]+'</span>'}).join("")+'</div>'+(win?'<p>🔑 Code de sortie : <b style="font-size:24px;letter-spacing:4px">'+CODE+'</b></p>':'<p>Retente ta chance : chaque course t’entraîne !</p>')+'<p style="font-size:12px;color:#a6adc8">📞 Cyberharcèlement et violences numériques : <b>3018</b> · Fil Santé Jeunes : <b>0 800 235 236</b> · Urgence : <b>112</b></p><button class="dr-b" id="dr-rp">↻ Rejouer</button>';
+  $("dr-rp").onclick=menu}
+function menu(){fit();st="menu";var o=$("dr-ov");o.style.display="flex";
+  o.innerHTML='<h2>🏃 ÉCRAN RUNNER</h2><p>Aide <b>Nova</b> à tenir <b>'+DUR+' secondes</b> dans la course déconnectée !</p><p>Saute (Espace, ↑ ou toucher) par-dessus 💡 lumière bleue, ♾️ scroll infini, 🥱 fatigue, et baisse-toi (↓) sous les 🔔 notifications : <b>−40</b>, +25 de fatigue.</p><p>Attrape 🏃📖💧🌳😴🤝 : <b>+50</b> (jusqu’à ×3 en combo) et moins de fatigue. Trop fatigué, tes sauts faiblissent !</p><button class="dr-b" id="dr-n">▶ Normal</button><button class="dr-b r" id="dr-h">🔥 Difficile</button>';
+  $("dr-n").onclick=function(){init(false)};$("dr-h").onclick=function(){init(true)}}
+
+function runner(){var yb=GY-Rn.y,air=Rn.y>0,d=duck&&!air;ctx.save();ctx.translate(RX+13,yb);if(d)ctx.scale(1.15,.58);
+  if(inv>0&&Math.floor(t*14)%2)ctx.globalAlpha=.4;
+  var sw=air?.5:Math.sin(t*18)*.8;ctx.strokeStyle="#cdd6f4";ctx.lineWidth=4;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(-3,-14);ctx.lineTo(-3+sw*8,0);ctx.moveTo(3,-14);ctx.lineTo(3-sw*8,0);ctx.stroke();
+  ctx.fillStyle=fat>=60?"#9399b2":"#6c7086";ctx.fillRect(-12,-34,7,14);
+  ctx.fillStyle=fat>=60?"#7f849c":"#89b4fa";ctx.fillRect(-8,-36,18,22);
+  ctx.fillStyle="#f9e2af";ctx.beginPath();ctx.arc(2,-42,8,0,7);ctx.fill();
+  ctx.strokeStyle="#f38ba8";ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(2,-42,9.5,Math.PI*1.05,Math.PI*1.95);ctx.stroke();
+  ctx.fillStyle="#f38ba8";ctx.fillRect(-9,-43,3,7);ctx.fillRect(10,-43,3,7);
+  ctx.fillStyle="#11111b";ctx.beginPath();ctx.arc(6,-43,1.8,0,7);ctx.fill();
+  ctx.restore();if(fat>=60){ctx.font="14px serif";ctx.textAlign="center";ctx.fillText("💤",RX+13,yb-62)}}
+function draw(){ctx.save();
+  if(fat>=60)ctx.translate((Math.random()-.5)*fat/50,(Math.random()-.5)*fat/50);
+  var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#1e1e2e");g.addColorStop(1,"#1d2c52");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle="#cdd6f4";stars.forEach(function(s){ctx.globalAlpha=.3+.4*Math.sin(t*2+s[0]);ctx.fillRect(s[0],s[1],s[2],s[2])});ctx.globalAlpha=1;
+  var off=(scroll*.2)%SW;
+  for(var r=-1;r<=1;r++)scr.forEach(function(s,i){var x=s[0]-off+r*SW;ctx.fillStyle="#12132a";ctx.fillRect(x,GY-s[2],s[1],s[2]);
+    ctx.fillStyle="rgba(116,199,236,"+(.18+.1*Math.sin(t*3+i))+")";ctx.fillRect(x+4,GY-s[2]+4,s[1]-8,s[2]*.55)});
+  ctx.fillStyle="#181825";ctx.fillRect(0,GY,W,H-GY);ctx.fillStyle="#89b4fa";ctx.fillRect(0,GY,W,2);
+  ctx.fillStyle="#313244";for(var x=-(scroll%48);x<W;x+=48)ctx.fillRect(x,GY+12,24,4);
+  ctx.textBaseline="middle";ctx.textAlign="center";
+  Bn.forEach(function(b){if(b.got)return;var y=b.cy+Math.sin(t*4+b.ph)*3;ctx.save();ctx.strokeStyle="#a6e3a1";ctx.lineWidth=2;ctx.shadowColor="#a6e3a1";ctx.shadowBlur=9;ctx.beginPath();ctx.arc(b.x,y,13,0,7);ctx.stroke();ctx.restore();ctx.font="17px serif";ctx.fillText(b.e,b.x,y+1)});
+  O.forEach(function(o){if(o.hit)return;ctx.save();ctx.fillStyle="#2a1a3d";ctx.strokeStyle="#f38ba8";ctx.lineWidth=2;ctx.shadowColor="#f38ba8";ctx.shadowBlur=8;ctx.fillRect(o.x,o.top,o.w,o.h);ctx.strokeRect(o.x,o.top,o.w,o.h);ctx.restore();ctx.font="20px serif";ctx.fillText(o.e,o.x+o.w/2,o.top+o.h/2+1)});
+  runner();
+  if(fat>0){ctx.fillStyle="rgba(10,10,40,"+(fat/100*.45)+")";ctx.fillRect(0,0,W,H)}
+  ctx.fillStyle="#313244";ctx.fillRect(10,8,W-20,6);ctx.fillStyle="#89b4fa";ctx.fillRect(10,8,(W-20)*Math.min(1,el/DUR),6);
+  ctx.font="bold 10px sans-serif";ctx.textAlign="left";ctx.fillStyle="#cdd6f4";ctx.fillText("FATIGUE",10,26);
+  ctx.fillStyle="#313244";ctx.fillRect(58,21,90,10);ctx.fillStyle=fat<40?"#a6e3a1":fat<70?"#f9e2af":"#f38ba8";ctx.fillRect(58,21,90*fat/100,10);
+  if(mult()>1){ctx.textAlign="right";ctx.font="bold 14px sans-serif";ctx.fillStyle="#f9e2af";ctx.fillText("🔥 COMBO ×"+mult(),W-12,26)}
+  ctx.textAlign="center";ctx.font="bold 13px sans-serif";pops.forEach(function(p){ctx.globalAlpha=Math.max(0,p.l);ctx.fillStyle=p.c;ctx.fillText(p.t,p.x,p.y);ctx.globalAlpha=1});
+  if(st=="ready"){ctx.font="bold 20px sans-serif";ctx.fillStyle="#f9e2af";ctx.fillText("ESPACE / TOUCHE POUR PARTIR",W/2,100)}
+  ctx.restore()}
+function loop(ts){var dt=Math.min(.05,(ts-last)/1000||0);last=ts;if(st=="play"||st=="ready")update(dt);else t+=dt;draw();requestAnimationFrame(loop)}
+
+addEventListener("keydown",function(e){var k=e.key;if(k==" "||k=="ArrowUp"||k=="w"||k=="z"||e.code=="Space"){e.preventDefault();jump()}else if(k=="ArrowDown"||k=="s"){e.preventDefault();duck=true}});
+addEventListener("keyup",function(e){if(e.key=="ArrowDown"||e.key=="s")duck=false});
+cv.addEventListener("pointerdown",function(e){e.preventDefault();jump()});
+$("dr-j").onpointerdown=function(e){e.preventDefault();jump()};
+$("dr-d").onpointerdown=function(e){e.preventDefault();duck=true};
+$("dr-d").onpointerup=$("dr-d").onpointerleave=$("dr-d").onpointercancel=function(){duck=false};
+$("dr-mu").onclick=function(){mu=!mu;this.textContent=mu?"🔇":"🔊"};
+$("dr-game").addEventListener("click",function(){this.focus()});
+addEventListener("resize",fit);
+menu();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
